@@ -24,3 +24,8 @@ playwright-report/
 
 .DS_Store
 Thumbs.db
+
+# credentials: never commit service-account keys
+secrets/
+*service-account*.json
+*-credentials.json

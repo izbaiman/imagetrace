@@ -18,6 +18,12 @@ const serverEnvSchema = z.object({
   MOCK_PROVIDER_ENABLED: z.stringbool().default(true),
   MOCK_PROVIDER_DELAY_MS: z.coerce.number().int().min(0).max(30_000).default(1500),
   MOCK_PROVIDER_FAIL: z.stringbool().default(false),
+
+  /** Google Cloud Vision Web Detection. Explicit opt-in: it sends user images to Google. */
+  GOOGLE_VISION_ENABLED: z.stringbool().default(false),
+  /** Absolute path to a service-account JSON key (standard Google ADC variable). */
+  GOOGLE_APPLICATION_CREDENTIALS: z.string().min(1).optional(),
+  GOOGLE_VISION_MAX_RESULTS: z.coerce.number().int().min(1).max(100).default(50),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

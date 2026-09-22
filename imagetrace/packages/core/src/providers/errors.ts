@@ -5,6 +5,7 @@ export type ProviderErrorCode =
   | "QUOTA_EXCEEDED"
   | "TIMEOUT"
   | "UPSTREAM_ERROR"
+  | "REQUEST_REJECTED"
   | "INVALID_RESPONSE";
 
 const RETRYABLE: ReadonlySet<ProviderErrorCode> = new Set(["RATE_LIMITED", "TIMEOUT", "UPSTREAM_ERROR"]);

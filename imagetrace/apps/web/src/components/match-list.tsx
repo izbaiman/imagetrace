@@ -11,6 +11,22 @@ const MATCH_LABEL: Record<ImageMatchDto["matchType"], string> = {
   UNKNOWN: "Unclassified",
 };
 
+const BASIS_LABEL: Record<string, string> = {
+  "page.fullMatchingImages": "full match on page",
+  "page.partialMatchingImages": "partial match on page",
+  fullMatchingImages: "full match, page unknown",
+  partialMatchingImages: "partial match, page unknown",
+  visuallySimilarImages: "visually similar",
+  pagesWithMatchingImages: "page with matching image",
+};
+
+/** "provider:google-vision:page.fullMatchingImages" -> "google-vision: full match on page" */
+function describeBasis(basis: string): string {
+  const [kind, provider, label] = basis.split(":");
+  if (kind !== "provider" || !provider || !label) return basis;
+  return `${provider}: ${BASIS_LABEL[label] ?? label}`;
+}
+
 /** Minimal result list for Phase 4; the full result cards arrive with the dashboard phase. */
 export function MatchList({ matches, hasMore }: { matches: ImageMatchDto[]; hasMore: boolean }) {
   if (matches.length === 0) {
@@ -30,6 +46,9 @@ export function MatchList({ matches, hasMore }: { matches: ImageMatchDto[]; hasM
               <span className="font-medium">{m.domain ?? "Unknown site"}</span>
               <span className="text-xs text-zinc-500">via {m.providers.join(", ")}</span>
             </div>
+            {!m.isMock && (
+              <p className="text-xs text-zinc-500">Provider evidence: {m.matchBasis.map(describeBasis).join("; ")}</p>
+            )}
             {m.title && <p className="text-zinc-700 dark:text-zinc-300">{m.title}</p>}
             {m.pageUrl &&
               (m.isMock ? (

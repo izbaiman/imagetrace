@@ -1,10 +1,17 @@
 import type { ServerEnv } from "@imagetrace/config/env";
+import { GoogleVisionProvider } from "./google-vision";
 import { MockProvider } from "./mock";
 import type { ProviderInfo, ReverseImageProvider } from "./types";
 
 export type ProviderEnv = Pick<
   ServerEnv,
-  "NODE_ENV" | "MOCK_PROVIDER_ENABLED" | "MOCK_PROVIDER_DELAY_MS" | "MOCK_PROVIDER_FAIL"
+  | "NODE_ENV"
+  | "MOCK_PROVIDER_ENABLED"
+  | "MOCK_PROVIDER_DELAY_MS"
+  | "MOCK_PROVIDER_FAIL"
+  | "GOOGLE_VISION_ENABLED"
+  | "GOOGLE_APPLICATION_CREDENTIALS"
+  | "GOOGLE_VISION_MAX_RESULTS"
 >;
 
 export class ProviderRegistry {
@@ -37,7 +44,13 @@ export class ProviderRegistry {
 }
 
 export function createProviderRegistry(env: ProviderEnv): ProviderRegistry {
-  const providers: ReverseImageProvider[] = [];
+  const providers: ReverseImageProvider[] = [
+    new GoogleVisionProvider({
+      enabled: env.GOOGLE_VISION_ENABLED,
+      credentialsFile: env.GOOGLE_APPLICATION_CREDENTIALS,
+      maxResults: env.GOOGLE_VISION_MAX_RESULTS,
+    }),
+  ];
 
   // Hard guard: synthetic results must never be served in production.
   if (env.NODE_ENV !== "production") {
@@ -50,6 +63,5 @@ export function createProviderRegistry(env: ProviderEnv): ProviderRegistry {
     );
   }
 
-  // Real providers are added here in Phase 5, one at a time.
   return new ProviderRegistry(providers);
 }

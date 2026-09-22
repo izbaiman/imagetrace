@@ -19,6 +19,9 @@ const env = (overrides: Partial<ProviderEnv> = {}): ProviderEnv => ({
   MOCK_PROVIDER_ENABLED: true,
   MOCK_PROVIDER_DELAY_MS: 0,
   MOCK_PROVIDER_FAIL: false,
+  GOOGLE_VISION_ENABLED: false,
+  GOOGLE_APPLICATION_CREDENTIALS: undefined,
+  GOOGLE_VISION_MAX_RESULTS: 50,
   ...overrides,
 });
 
@@ -32,6 +35,20 @@ describe("provider registry", () => {
     const registry = createProviderRegistry(env({ MOCK_PROVIDER_ENABLED: false }));
     expect(registry.get("mock")).toBeDefined();
     expect(registry.available()).toHaveLength(0);
+  });
+
+  it("keeps Google Vision unavailable unless enabled with an existing credentials file", () => {
+    expect(createProviderRegistry(env({ GOOGLE_VISION_ENABLED: true })).get("google-vision")?.isConfigured()).toBe(false);
+    expect(
+      createProviderRegistry(
+        env({ GOOGLE_VISION_ENABLED: true, GOOGLE_APPLICATION_CREDENTIALS: "C:/does/not/exist.json" }),
+      ).get("google-vision")?.isConfigured(),
+    ).toBe(false);
+    expect(
+      createProviderRegistry(env({ GOOGLE_VISION_ENABLED: false, GOOGLE_APPLICATION_CREDENTIALS: __filename }))
+        .get("google-vision")
+        ?.isConfigured(),
+    ).toBe(false);
   });
 
   it("exposes the mock in development", () => {

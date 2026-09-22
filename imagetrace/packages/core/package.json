@@ -13,6 +13,7 @@
     "@imagetrace/config": "workspace:*",
     "@imagetrace/shared": "workspace:*",
     "file-type": "^22.1.1",
+    "google-auth-library": "^11.1.0",
     "sharp": "^0.35.4",
     "zod": "^4.6.5"
   },
