@@ -1,0 +1,26 @@
+node_modules/
+.pnpm-store/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# env
+.env
+.env.*
+!.env.example
+
+# prisma generated client
+packages/db/src/generated/
+
+# local uploaded files (dev storage driver)
+storage/
+
+# playwright
+test-results/
+playwright-report/
+
+.DS_Store
+Thumbs.db

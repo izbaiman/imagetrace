@@ -1,0 +1,304 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SearchStatus {
+  PENDING
+  QUEUED
+  SEARCHING
+  PROCESSING
+  ANALYZING
+  COMPLETED
+  PARTIAL
+  FAILED
+  CANCELLED
+}
+
+enum RunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+}
+
+enum MatchType {
+  EXACT
+  RESIZED
+  CROPPED
+  MODIFIED
+  CONTAINED
+  SIMILAR
+  UNKNOWN
+}
+
+enum FetchStatus {
+  PENDING
+  FETCHED
+  BLOCKED_ROBOTS
+  DISALLOWED_URL
+  TIMEOUT
+  HTTP_ERROR
+  TOO_LARGE
+  UNSUPPORTED
+  FAILED
+}
+
+// User, Session, Account and Verification follow Better Auth's core schema
+// (verified with `npx auth generate`). Keep field names unchanged.
+model User {
+  id            String        @id @default(uuid()) @db.Uuid
+  email         String        @unique
+  name          String
+  emailVerified Boolean       @default(false)
+  image         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  searches      ImageSearch[]
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(uuid()) @db.Uuid
+  accountId             String
+  providerId            String
+  userId                String    @db.Uuid
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  /// Password hash (Better Auth uses scrypt); never the plaintext.
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model ImageSearch {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @db.Uuid
+  status        SearchStatus   @default(PENDING)
+  /// Providers the user explicitly consented to for this search.
+  providerKeys  String[]
+  matchCount    Int            @default(0)
+  analyzedCount Int            @default(0)
+  errorMessage  String?
+  expiresAt     DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  completedAt   DateTime?
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  image         UploadedImage?
+  runs          SearchRun[]
+  matches       ImageMatch[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model UploadedImage {
+  id            String      @id @default(uuid()) @db.Uuid
+  searchId      String      @unique @db.Uuid
+  /// Random key; never derived from the user's filename.
+  storageKey    String      @unique
+  /// EXIF-stripped re-encode; this is what providers receive.
+  normalizedKey String      @unique
+  thumbKey      String      @unique
+  /// Sanitized, display only.
+  originalName  String?
+  mimeType      String
+  byteSize      Int
+  width         Int
+  height        Int
+  sha256        String
+  dHash         String
+  pHash         String
+  createdAt     DateTime    @default(now())
+  search        ImageSearch @relation(fields: [searchId], references: [id], onDelete: Cascade)
+
+  @@index([sha256])
+}
+
+model SearchProvider {
+  /// Stable key, e.g. "mock", "google-vision", "tineye".
+  key                  String      @id
+  displayName          String
+  enabled              Boolean     @default(false)
+  sendsImageExternally Boolean     @default(true)
+  isMock               Boolean     @default(false)
+  /// Shown to users before they consent to this provider.
+  privacyNote          String
+  docsUrl              String?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+  runs                 SearchRun[]
+}
+
+model SearchRun {
+  id           String         @id @default(uuid()) @db.Uuid
+  searchId     String         @db.Uuid
+  providerKey  String
+  status       RunStatus      @default(QUEUED)
+  attempt      Int            @default(0)
+  resultCount  Int            @default(0)
+  errorCode    String?
+  errorMessage String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  search       ImageSearch    @relation(fields: [searchId], references: [id], onDelete: Cascade)
+  provider     SearchProvider @relation(fields: [providerKey], references: [key])
+  results      SearchResult[]
+
+  @@unique([searchId, providerKey])
+  @@index([providerKey, status])
+}
+
+/// Raw hit from one provider. Never merged across providers.
+model SearchResult {
+  id                String      @id @default(uuid()) @db.Uuid
+  runId             String      @db.Uuid
+  matchId           String?     @db.Uuid
+  /// hash(normalized pageUrl | normalized imageUrl); non-null so the unique constraint is effective.
+  dedupeKey         String
+  pageUrl           String?
+  imageUrl          String?
+  /// Page title as reported by the provider, if any (source data, not AI).
+  title             String?
+  /// Provider's own label, e.g. "fullMatchingImages".
+  providerMatchKind String?
+  providerScore     Float?
+  /// Meaning of providerScore for THIS provider. Scores are not comparable across providers.
+  providerScoreKind String?
+  rawProviderData   Json
+  createdAt         DateTime    @default(now())
+  run               SearchRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  match             ImageMatch? @relation(fields: [matchId], references: [id], onDelete: SetNull)
+
+  @@unique([runId, dedupeKey])
+  @@index([matchId])
+}
+
+/// Shared cache of publicly accessible pages, keyed by normalized URL.
+model DiscoveredPage {
+  id           String             @id @default(uuid()) @db.Uuid
+  urlHash      String             @unique
+  url          String
+  canonicalUrl String?
+  domain       String
+  fetchStatus  FetchStatus        @default(PENDING)
+  httpStatus   Int?
+  fetchedAt    DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  contents     ExtractedContent[]
+  matches      ImageMatch[]
+
+  @@index([domain])
+  @@index([fetchedAt])
+}
+
+/// SOURCE DATA: produced by deterministic parsers only, never by the LLM.
+model ExtractedContent {
+  id               String         @id @default(uuid()) @db.Uuid
+  pageId           String         @db.Uuid
+  /// hash of the normalized image URL this extraction is about; "" when page-level.
+  imageKey         String         @default("")
+  extractorVersion String
+  title            String?
+  ogData           Json?
+  twitterData      Json?
+  jsonLd           Json?
+  altText          String?
+  caption          String?
+  surroundingText  String?
+  author           String?
+  publishedAt      DateTime?
+  hashtags         String[]
+  createdAt        DateTime       @default(now())
+  page             DiscoveredPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  matches          ImageMatch[]
+
+  @@unique([pageId, imageKey, extractorVersion])
+}
+
+/// Deduplicated result shown to the user.
+model ImageMatch {
+  id           String            @id @default(uuid()) @db.Uuid
+  searchId     String            @db.Uuid
+  pageId       String?           @db.Uuid
+  contentId    String?           @db.Uuid
+  dedupeKey    String
+  pageUrl      String?
+  imageUrl     String?
+  domain       String?
+  matchType    MatchType         @default(UNKNOWN)
+  /// Evidence for matchType, e.g. ["provider:google-vision:full", "local:dHash<=2"].
+  matchBasis   String[]
+  /// Our own metric, computed identically for every match (Hamming distance).
+  hashDistance Int?
+  thumbKey     String?
+  discoveredAt DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  search       ImageSearch       @relation(fields: [searchId], references: [id], onDelete: Cascade)
+  page         DiscoveredPage?   @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  content      ExtractedContent? @relation(fields: [contentId], references: [id], onDelete: SetNull)
+  results      SearchResult[]
+  analysis     AiAnalysis?
+
+  @@unique([searchId, dedupeKey])
+  @@index([searchId, matchType])
+  @@index([searchId, domain])
+  @@index([searchId, discoveredAt])
+  @@index([pageId])
+}
+
+/// AI INTERPRETATION: generated from ExtractedContent, stored separately from source data.
+model AiAnalysis {
+  id            String     @id @default(uuid()) @db.Uuid
+  matchId       String     @unique @db.Uuid
+  model         String
+  promptVersion String
+  output        Json
+  /// True when every quoted field was verified to appear in the source text.
+  groundingOk   Boolean
+  createdAt     DateTime   @default(now())
+  match         ImageMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+}

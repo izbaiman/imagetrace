@@ -1,0 +1,29 @@
+{
+  "name": "imagetrace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.5.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "infra:up": "docker compose up -d --wait",
+    "infra:down": "docker compose down",
+    "db:generate": "pnpm --filter @imagetrace/db generate",
+    "db:migrate": "pnpm --filter @imagetrace/db migrate:dev",
+    "db:studio": "pnpm --filter @imagetrace/db studio",
+    "dev": "pnpm --parallel --filter @imagetrace/web --filter @imagetrace/worker dev",
+    "dev:web": "pnpm --filter @imagetrace/web dev",
+    "dev:worker": "pnpm --filter @imagetrace/worker dev",
+    "build": "pnpm --filter @imagetrace/web build",
+    "lint": "pnpm --filter @imagetrace/web lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "typescript": "5.9.3",
+    "vitest": "^5.0.1"
+  }
+}
