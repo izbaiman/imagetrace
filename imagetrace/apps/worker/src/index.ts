@@ -47,6 +47,7 @@ async function main(): Promise<void> {
       enabled: p.isConfigured(),
     })),
   );
+  const availableProviders = ctx.providers.available().map((p) => p.info.key);
 
   const providerWorker = startWorker(ctx, redis, QUEUES.providerSearch, 5, providerSearch);
   providerWorker.on("failed", (job, err) => {
@@ -59,7 +60,7 @@ async function main(): Promise<void> {
     startWorker(ctx, redis, QUEUES.searchFinalize, 5, finalize),
   ];
   log.info(
-    { env: env.NODE_ENV, providers: ctx.providers.availableInfo().map((p) => p.key) },
+    { env: env.NODE_ENV, providers: availableProviders },
     "worker ready",
   );
 

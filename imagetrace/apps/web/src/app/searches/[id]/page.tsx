@@ -1,6 +1,7 @@
 import { AppError, searchIdSchema } from "@imagetrace/shared";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { AssistedSearch } from "@/components/assisted-search";
 import { DeleteSearchButton } from "@/components/delete-search-button";
 import { StatusBadge } from "@/components/status-badge";
 import { formatBytes } from "@/lib/api";
@@ -66,20 +67,26 @@ export default async function SearchPage({ params }: PageProps<"/searches/[id]">
         </dl>
       </div>
 
-      {search.providerKeys.length === 0 ? (
-        <p className="rounded-lg border border-zinc-200 p-4 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
-          This search was created before any search providers existed, so it cannot run. Start a new
-          search to use the available providers.
-        </p>
+      {status.runs.length > 0 ? (
+        // Remount when runs change (e.g. after adding links) so polling restarts.
+        <SearchProgress key={status.runs.map((r) => `${r.providerKey}:${r.status}`).join("|")} initial={status} />
       ) : (
-        <>
-          <SearchProgress initial={status} />
-          <section className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">Matches</h2>
-            <MatchList matches={results.items} hasMore={results.nextCursor !== null} />
-          </section>
-        </>
+        <p className="rounded-lg border border-zinc-200 p-4 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+          No automatic search was selected for this image. Use assisted search below to add links you find.
+        </p>
       )}
+
+      {search.image && (
+        <AssistedSearch
+          searchId={search.id}
+          busy={status.runs.some((r) => r.providerKey === "link-import" && (r.status === "QUEUED" || r.status === "RUNNING"))}
+        />
+      )}
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Matches</h2>
+        <MatchList matches={results.items} hasMore={results.nextCursor !== null} />
+      </section>
 
       <DeleteSearchButton searchId={search.id} />
     </main>

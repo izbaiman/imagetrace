@@ -36,6 +36,7 @@ export class MockProvider implements ReverseImageProvider {
     docsUrl: null,
     requiredEnv: [],
     isMock: true,
+    selectable: true,
     timeoutMs: 10_000,
   };
 
@@ -43,6 +44,10 @@ export class MockProvider implements ReverseImageProvider {
 
   isConfigured(): boolean {
     return this.options.enabled;
+  }
+
+  parseParams(): null {
+    return null;
   }
 
   async search(image: ImageInput, ctx: ProviderContext): Promise<ReverseImageResult[]> {

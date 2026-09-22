@@ -16,6 +16,13 @@ function createClient(): PrismaClient {
 const globalForPrisma = globalThis as unknown as { __imagetracePrisma?: PrismaClient };
 
 export function getDb(): PrismaClient {
+  const cached = globalForPrisma.__imagetracePrisma as { $disconnect(): Promise<void> } | undefined;
+  // After `prisma generate`, hot reload loads a new PrismaClient class; a client cached from the
+  // old class would not know new columns, so replace it instead of reusing it.
+  if (cached && !(cached instanceof PrismaClient)) {
+    void cached.$disconnect().catch(() => undefined);
+    globalForPrisma.__imagetracePrisma = undefined;
+  }
   globalForPrisma.__imagetracePrisma ??= createClient();
   return globalForPrisma.__imagetracePrisma;
 }

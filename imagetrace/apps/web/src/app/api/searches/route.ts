@@ -1,5 +1,5 @@
 import { getServerEnv } from "@imagetrace/config/env";
-import { MAX_UPLOAD_BYTES } from "@imagetrace/core";
+import { MAX_UPLOAD_BYTES, SITE_CRAWLER_KEY } from "@imagetrace/core";
 import { AppError, createSearchFieldsSchema, paginationQuerySchema } from "@imagetrace/shared";
 import { NextResponse, type NextRequest } from "next/server";
 import { assertSameOrigin } from "@/server/csrf";
@@ -43,11 +43,14 @@ export const POST = handler(async (request: NextRequest) => {
     providers: form.getAll("providers").filter((v): v is string => typeof v === "string"),
   });
 
+  const strings = (name: string) => form.getAll(name).filter((v): v is string => typeof v === "string");
   const search = await createSearch({
     userId: user.id,
     bytes: Buffer.from(await file.arrayBuffer()),
     filename: file.name,
     providerKeys: fields.providers,
+    // Validated by each provider's own schema in the service.
+    providerParams: { [SITE_CRAWLER_KEY]: { sites: strings("sites").slice(0, 20) } },
   });
   return NextResponse.json(search, { status: 201, headers: { Location: `/api/searches/${search.id}` } });
 });

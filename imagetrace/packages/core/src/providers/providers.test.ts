@@ -12,10 +12,15 @@ const image: ImageInput = {
   width: 10,
   height: 10,
   sha256: "a".repeat(64),
+  dHash: "0".repeat(16),
+  pHash: "0".repeat(16),
 };
-const ctx = () => ({ signal: new AbortController().signal, logger: createLogger("test", "silent") });
+const ctx = () => ({ signal: new AbortController().signal, logger: createLogger("test", "silent"), params: null });
 const env = (overrides: Partial<ProviderEnv> = {}): ProviderEnv => ({
   NODE_ENV: "development",
+  APP_URL: "http://localhost:3000",
+  CRAWLER_ENABLED: false,
+  CRAWLER_MAX_PAGES_PER_SITE: 20,
   MOCK_PROVIDER_ENABLED: true,
   MOCK_PROVIDER_DELAY_MS: 0,
   MOCK_PROVIDER_FAIL: false,
@@ -53,7 +58,7 @@ describe("provider registry", () => {
 
   it("exposes the mock in development", () => {
     const registry = createProviderRegistry(env());
-    expect(registry.availableInfo().map((p) => p.key)).toEqual(["mock"]);
+    expect(registry.selectableInfo().map((p) => p.key)).toEqual(["mock"]);
   });
 });
 
@@ -88,7 +93,7 @@ describe("MockProvider", () => {
   it("honors cancellation", async () => {
     const slow = new MockProvider({ enabled: true, delayMs: 5_000, fail: false });
     const controller = new AbortController();
-    const pending = slow.search(image, { signal: controller.signal, logger: createLogger("test", "silent") });
+    const pending = slow.search(image, { signal: controller.signal, logger: createLogger("test", "silent"), params: null });
     controller.abort();
     const err = toProviderError("mock", await pending.catch((e: unknown) => e));
     expect(err.code).toBe("TIMEOUT");

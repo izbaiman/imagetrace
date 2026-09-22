@@ -1,18 +1,31 @@
 import type { ServerEnv } from "@imagetrace/config/env";
+import { DEFAULT_CRAWL_LIMITS, ImageCrawler } from "../crawl";
+import { HostRateLimiter, RobotsPolicy, SafeFetcher } from "../fetch";
 import { GoogleVisionProvider } from "./google-vision";
+import { LinkImportProvider } from "./link-import";
 import { MockProvider } from "./mock";
+import { SiteCrawlerProvider } from "./site-crawler";
 import type { ProviderInfo, ReverseImageProvider } from "./types";
 
 export type ProviderEnv = Pick<
   ServerEnv,
   | "NODE_ENV"
+  | "APP_URL"
   | "MOCK_PROVIDER_ENABLED"
   | "MOCK_PROVIDER_DELAY_MS"
   | "MOCK_PROVIDER_FAIL"
   | "GOOGLE_VISION_ENABLED"
   | "GOOGLE_APPLICATION_CREDENTIALS"
   | "GOOGLE_VISION_MAX_RESULTS"
+  | "CRAWLER_ENABLED"
+  | "CRAWLER_MAX_PAGES_PER_SITE"
 >;
+
+export const BOT_TOKEN = "ImageTraceBot";
+
+export function botUserAgent(appUrl: string): string {
+  return `${BOT_TOKEN}/0.1 (+${new URL("/bot", appUrl).toString()})`;
+}
 
 export class ProviderRegistry {
   private readonly byKey: Map<string, ReverseImageProvider>;
@@ -38,13 +51,29 @@ export class ProviderRegistry {
     return this.byKey.get(key);
   }
 
-  availableInfo(): ProviderInfo[] {
-    return this.available().map((p) => p.info);
+  /** Providers a user can pick in the upload form. */
+  selectableInfo(): ProviderInfo[] {
+    return this.available()
+      .filter((p) => p.info.selectable)
+      .map((p) => p.info);
   }
 }
 
-export function createProviderRegistry(env: ProviderEnv): ProviderRegistry {
+export interface RegistryOverrides {
+  /** Tests inject a fetcher that may reach a local server. */
+  fetcher?: SafeFetcher;
+}
+
+export function createProviderRegistry(env: ProviderEnv, overrides: RegistryOverrides = {}): ProviderRegistry {
+  const fetcher = overrides.fetcher ?? new SafeFetcher({ userAgent: botUserAgent(env.APP_URL) });
+  const crawler = new ImageCrawler(
+    { fetcher, robots: new RobotsPolicy(fetcher, BOT_TOKEN), limiter: new HostRateLimiter(1_000), botToken: BOT_TOKEN },
+    { ...DEFAULT_CRAWL_LIMITS, maxPagesPerSite: env.CRAWLER_MAX_PAGES_PER_SITE },
+  );
+
   const providers: ReverseImageProvider[] = [
+    new SiteCrawlerProvider(crawler, env.CRAWLER_ENABLED),
+    new LinkImportProvider(crawler, env.CRAWLER_ENABLED),
     new GoogleVisionProvider({
       enabled: env.GOOGLE_VISION_ENABLED,
       credentialsFile: env.GOOGLE_APPLICATION_CREDENTIALS,

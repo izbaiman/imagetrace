@@ -1,3 +1,4 @@
+export * from "./compare";
 export * from "./detect";
 export * from "./errors";
 export * from "./filename";

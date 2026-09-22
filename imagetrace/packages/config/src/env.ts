@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** `KEY=` (present but blank) in .env means "not set", not "invalid". */
+const optionalString = z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().min(1).optional());
+
 const serverEnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
@@ -22,8 +25,12 @@ const serverEnvSchema = z.object({
   /** Google Cloud Vision Web Detection. Explicit opt-in: it sends user images to Google. */
   GOOGLE_VISION_ENABLED: z.stringbool().default(false),
   /** Absolute path to a service-account JSON key (standard Google ADC variable). */
-  GOOGLE_APPLICATION_CREDENTIALS: z.string().min(1).optional(),
+  GOOGLE_APPLICATION_CREDENTIALS: optionalString,
   GOOGLE_VISION_MAX_RESULTS: z.coerce.number().int().min(1).max(100).default(50),
+
+  /** Watched-websites crawler and link verification (outbound requests to public sites). */
+  CRAWLER_ENABLED: z.stringbool().default(true),
+  CRAWLER_MAX_PAGES_PER_SITE: z.coerce.number().int().min(1).max(100).default(20),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

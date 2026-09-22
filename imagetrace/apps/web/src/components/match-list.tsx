@@ -18,16 +18,53 @@ const BASIS_LABEL: Record<string, string> = {
   partialMatchingImages: "partial match, page unknown",
   visuallySimilarImages: "visually similar",
   pagesWithMatchingImages: "page with matching image",
+  "crawl:hash-match": "found while crawling",
+  "import:verified": "link you added, image found on page",
+  "import:image-not-found": "link you added, image NOT found on page",
 };
 
-/** "provider:google-vision:page.fullMatchingImages" -> "google-vision: full match on page" */
+const SKIP_REASON: Record<string, string> = {
+  ROBOTS_DISALLOWED: "site's robots.txt does not allow it",
+  BLOCKED_ADDRESS: "not a public website",
+  BLOCKED_PORT: "non-standard port",
+  INVALID_URL: "invalid link",
+  TIMEOUT: "site did not respond in time",
+  HTTP_ERROR: "page returned an error",
+  UNSUPPORTED_TYPE: "not a web page",
+  TOO_LARGE: "page too large",
+  TOO_MANY_REDIRECTS: "too many redirects",
+  NETWORK: "site unreachable",
+};
+
+/** Turns stored evidence strings into readable text. */
 function describeBasis(basis: string): string {
-  const [kind, provider, label] = basis.split(":");
+  if (basis.startsWith("local:")) {
+    const parts = basis.slice("local:".length);
+    if (parts.startsWith("sha256-identical")) return "compared locally: byte-identical file";
+    return `compared locally: ${parts
+      .replace(/pHash=(\d+)/, "pHash distance $1/64")
+      .replace(/dHash=(\d+)/, "dHash distance $1/64")
+      .replace(/colorDiff=([\d.]+)/, "color difference $1")
+      .replace(/,(\d+x\d+)$/, ", size $1")
+      .replaceAll(",", ", ")}`;
+  }
+  const [kind, provider, ...rest] = basis.split(":");
+  const label = rest.join(":");
   if (kind !== "provider" || !provider || !label) return basis;
+  if (label.startsWith("import:not-checked:")) {
+    const reason = label.slice("import:not-checked:".length);
+    return `link you added, could not be checked (${SKIP_REASON[reason] ?? reason})`;
+  }
   return `${provider}: ${BASIS_LABEL[label] ?? label}`;
 }
 
-/** Minimal result list for Phase 4; the full result cards arrive with the dashboard phase. */
+function verificationNote(m: ImageMatchDto): string {
+  if (m.isMock) return " (synthetic)";
+  if (m.matchBasis.some((b) => b.startsWith("local:"))) return " (verified by image comparison)";
+  return " (unverified)";
+}
+
+/** Minimal result list; the full result cards arrive with the dashboard phase. */
 export function MatchList({ matches, hasMore }: { matches: ImageMatchDto[]; hasMore: boolean }) {
   if (matches.length === 0) {
     return <p className="text-sm text-zinc-500">No matches yet.</p>;
@@ -41,14 +78,12 @@ export function MatchList({ matches, hasMore }: { matches: ImageMatchDto[]; hasM
               {m.isMock && <MockBadge />}
               <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-800">
                 {MATCH_LABEL[m.matchType]}
-                {m.isMock ? " (synthetic)" : " (provider label, unverified)"}
+                {verificationNote(m)}
               </span>
               <span className="font-medium">{m.domain ?? "Unknown site"}</span>
               <span className="text-xs text-zinc-500">via {m.providers.join(", ")}</span>
             </div>
-            {!m.isMock && (
-              <p className="text-xs text-zinc-500">Provider evidence: {m.matchBasis.map(describeBasis).join("; ")}</p>
-            )}
+            {!m.isMock && <p className="text-xs text-zinc-500">Evidence: {m.matchBasis.map(describeBasis).join("; ")}</p>}
             {m.title && <p className="text-zinc-700 dark:text-zinc-300">{m.title}</p>}
             {m.pageUrl &&
               (m.isMock ? (
@@ -65,6 +100,17 @@ export function MatchList({ matches, hasMore }: { matches: ImageMatchDto[]; hasM
                   {m.pageUrl}
                 </a>
               ))}
+            {!m.pageUrl && m.imageUrl && !m.isMock && (
+              <a
+                href={m.imageUrl}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                referrerPolicy="no-referrer"
+                className="break-all text-xs text-indigo-600 underline dark:text-indigo-400"
+              >
+                {m.imageUrl}
+              </a>
+            )}
           </li>
         ))}
       </ul>

@@ -11,7 +11,9 @@ interface CleanResult {
   imageUrl: string | null;
   domain: string | null;
   title: string | null;
-  basis: string;
+  /** Provider label first, then any local evidence (e.g. hash distances). */
+  basis: string[];
+  hashDistance: number | null;
   source: ReverseImageResult;
 }
 
@@ -26,7 +28,9 @@ function clean(providerKey: string, r: ReverseImageResult): CleanResult | null {
     imageUrl,
     domain: domainOf(pageUrl ?? imageUrl),
     title: r.title ? r.title.slice(0, MAX_TITLE_LENGTH) : null,
-    basis: `provider:${providerKey}:${r.providerMatchKind ?? "unknown"}`,
+    basis: [`provider:${providerKey}:${r.providerMatchKind ?? "unknown"}`, ...(r.extraBasis ?? []).map((b) => b.slice(0, 200))],
+    // Only locally computed pHash distances are stored here; other providers' scores stay provider-specific.
+    hashDistance: r.providerScoreKind?.startsWith("local-phash") && r.providerScore !== null ? Math.round(r.providerScore) : null,
     source: r,
   };
 }
@@ -46,7 +50,8 @@ async function upsertMatch(ctx: WorkerContext, searchId: string, r: CleanResult)
     imageUrl: r.imageUrl,
     domain: r.domain,
     matchType: r.source.matchTypeHint ?? "UNKNOWN",
-    matchBasis: [r.basis],
+    matchBasis: r.basis,
+    hashDistance: r.hashDistance,
   };
   try {
     return await ctx.db.imageMatch.upsert({ where, create, update: {} });
@@ -70,14 +75,16 @@ export async function persistResults(
 
   for (const r of cleaned.values()) {
     const match = await upsertMatch(ctx, args.searchId, r);
-    const needsBasis = !match.matchBasis.includes(r.basis);
+    const newBasis = r.basis.filter((b) => !match.matchBasis.includes(b));
     const needsType = match.matchType === "UNKNOWN" && r.source.matchTypeHint;
-    if (needsBasis || needsType) {
+    const needsDistance = match.hashDistance === null && r.hashDistance !== null;
+    if (newBasis.length > 0 || needsType || needsDistance) {
       await ctx.db.imageMatch.update({
         where: { id: match.id },
         data: {
-          ...(needsBasis ? { matchBasis: { push: r.basis } } : {}),
+          ...(newBasis.length > 0 ? { matchBasis: { push: newBasis } } : {}),
           ...(needsType ? { matchType: r.source.matchTypeHint! } : {}),
+          ...(needsDistance ? { hashDistance: r.hashDistance } : {}),
         },
       });
     }

@@ -15,6 +15,11 @@ describe("parseServerEnv", () => {
     expect(env.STORAGE_DRIVER).toBe("local");
   });
 
+  it("treats a blank optional value as unset", () => {
+    const env = parseServerEnv({ ...valid, GOOGLE_APPLICATION_CREDENTIALS: "  " });
+    expect(env.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined();
+  });
+
   it("rejects a non-postgres DATABASE_URL", () => {
     expect(() => parseServerEnv({ ...valid, DATABASE_URL: "mysql://x" })).toThrow(EnvValidationError);
   });

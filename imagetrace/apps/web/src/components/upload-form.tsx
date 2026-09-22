@@ -18,8 +18,15 @@ export function UploadForm({ providers }: { providers: ProviderDto[] }) {
   const [file, setFile] = useState<File | null>(null);
   // Providers that send the image to a third party are never pre-selected: consent is explicit.
   const [selected, setSelected] = useState<Set<string>>(
-    () => new Set(providers.filter((p) => !p.sendsImageExternally).map((p) => p.key)),
+    () => new Set(providers.filter((p) => !p.sendsImageExternally && p.input === "none").map((p) => p.key)),
   );
+  const [sitesText, setSitesText] = useState("");
+  const sites = sitesText
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const needsSites = providers.some((p) => p.input === "websites" && selected.has(p.key));
+  const missingSites = needsSites && sites.length === 0;
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -59,6 +66,7 @@ export function UploadForm({ providers }: { providers: ProviderDto[] }) {
     const body = new FormData();
     body.append("image", file);
     for (const key of selected) body.append("providers", key);
+    if (needsSites) for (const site of sites) body.append("sites", site);
     try {
       const res = await fetch("/api/searches", { method: "POST", body });
       if (!res.ok) {
@@ -153,10 +161,29 @@ export function UploadForm({ providers }: { providers: ProviderDto[] }) {
                     <span className="text-zinc-500">{p.privacyNote}</span>
                   </span>
                 </label>
+                {p.input === "websites" && selected.has(p.key) && (
+                  <label className="ml-7 mt-2 flex flex-col gap-1">
+                    <span className="font-medium">Websites to check (one per line, up to 5)</span>
+                    <textarea
+                      value={sitesText}
+                      onChange={(e) => setSitesText(e.target.value)}
+                      rows={3}
+                      placeholder={"example.com\nhttps://blog.example.org/photos"}
+                      className="input font-mono text-sm"
+                    />
+                    <span className="text-xs text-zinc-500">
+                      The crawler starts at each address and follows links on the same site (up to 20 pages per site).
+                    </span>
+                  </label>
+                )}
               </li>
             ))}
           </ul>
         )}
+        <p className="mt-3 text-zinc-500">
+          You can also search Google Lens, Bing, Yandex or TinEye yourself after uploading and add the links you find.
+          ImageTrace will check whether your image is really on those pages.
+        </p>
       </fieldset>
 
       {error && (
@@ -165,12 +192,13 @@ export function UploadForm({ providers }: { providers: ProviderDto[] }) {
         </p>
       )}
 
+      {missingSites && <p className="text-sm text-zinc-500">Enter at least one website for the crawler.</p>}
       <button
         type="submit"
-        disabled={!hydrated || !file || pending || selected.size === 0}
+        disabled={!hydrated || !file || pending || missingSites}
         className="btn-primary self-start"
       >
-        {pending ? "Uploading…" : "Start Search"}
+        {pending ? "Uploading…" : selected.size === 0 ? "Upload for assisted search" : "Start Search"}
       </button>
     </form>
   );

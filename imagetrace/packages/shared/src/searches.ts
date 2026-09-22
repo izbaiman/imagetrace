@@ -60,6 +60,8 @@ export const providerDtoSchema = z.object({
   privacyNote: z.string(),
   docsUrl: z.string().nullable(),
   isMock: z.boolean(),
+  /** Extra input the user must give when choosing this provider. */
+  input: z.enum(["none", "websites"]),
 });
 export type ProviderDto = z.infer<typeof providerDtoSchema>;
 

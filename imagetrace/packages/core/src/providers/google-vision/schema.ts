@@ -28,6 +28,8 @@ const statusSchema = z.object({
   code: z.number().optional(),
   message: z.string().optional(),
   status: z.string().optional(),
+  /** google.rpc.ErrorInfo entries carry a machine-readable `reason`, e.g. BILLING_DISABLED. */
+  details: z.array(z.object({ reason: z.string().optional() }).loose()).optional(),
 });
 
 export const annotateResponseSchema = z.object({

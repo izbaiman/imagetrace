@@ -43,6 +43,18 @@ function codeForHttp(status: number, rpcStatus: string | undefined): ProviderErr
   return "REQUEST_REJECTED";
 }
 
+/**
+ * Specific, safe-to-show messages for well-known configuration problems (no project ids or URLs).
+ * Reasons come from google.rpc.ErrorInfo in the error details.
+ */
+const REASON_MESSAGES: Record<string, string> = {
+  BILLING_DISABLED: "Billing is not enabled for the Google Cloud project that owns these credentials.",
+  SERVICE_DISABLED: "The Cloud Vision API is not enabled for the Google Cloud project that owns these credentials.",
+  API_KEY_INVALID: "The Google Cloud credentials are invalid.",
+  ACCESS_TOKEN_SCOPE_INSUFFICIENT: "The Google Cloud credentials do not have access to the Cloud Vision API.",
+  IAM_PERMISSION_DENIED: "The service account is not permitted to call the Cloud Vision API.",
+};
+
 /** User-facing messages: generic on purpose; Google's raw messages are logged, not shown. */
 const USER_MESSAGES: Partial<Record<ProviderErrorCode, string>> = {
   AUTH_FAILED: "Google Cloud Vision rejected the credentials or the API is not enabled for the project.",
@@ -64,6 +76,7 @@ export class GoogleVisionProvider implements ReverseImageProvider {
     docsUrl: "https://docs.cloud.google.com/vision/docs/data-usage",
     requiredEnv: ["GOOGLE_VISION_ENABLED", "GOOGLE_APPLICATION_CREDENTIALS"],
     isMock: false,
+    selectable: true,
     timeoutMs: 30_000,
   };
 
@@ -87,8 +100,14 @@ export class GoogleVisionProvider implements ReverseImageProvider {
     return Boolean(this.options.credentialsFile && existsSync(this.options.credentialsFile));
   }
 
-  private fail(code: ProviderErrorCode, cause?: unknown): ProviderError {
-    return new ProviderError(this.info.key, code, USER_MESSAGES[code] ?? "Google Cloud Vision request failed.", { cause });
+  parseParams(): null {
+    return null;
+  }
+
+  private fail(code: ProviderErrorCode, cause?: unknown, reason?: string): ProviderError {
+    const message =
+      (reason && REASON_MESSAGES[reason]) ?? USER_MESSAGES[code] ?? "Google Cloud Vision request failed.";
+    return new ProviderError(this.info.key, code, message, { cause });
   }
 
   private async prepareImage(image: ImageInput): Promise<Buffer> {
@@ -124,8 +143,12 @@ export class GoogleVisionProvider implements ReverseImageProvider {
     if (!response.ok) {
       const parsed = googleErrorBodySchema.safeParse(safeJson(text));
       const rpc = parsed.success ? parsed.data.error : undefined;
-      ctx.logger.warn({ httpStatus: response.status, rpcStatus: rpc?.status, message: rpc?.message }, "google-vision: request failed");
-      throw this.fail(codeForHttp(response.status, rpc?.status));
+      const reason = rpc?.details?.find((d) => d.reason)?.reason;
+      ctx.logger.warn(
+        { httpStatus: response.status, rpcStatus: rpc?.status, reason, message: rpc?.message },
+        "google-vision: request failed",
+      );
+      throw this.fail(codeForHttp(response.status, rpc?.status), undefined, reason);
     }
 
     const parsed = annotateResponseSchema.safeParse(safeJson(text));

@@ -76,11 +76,21 @@ export async function providerSearch(ctx: WorkerContext, job: Job): Promise<void
     width: image.width,
     height: image.height,
     sha256: image.sha256,
+    dHash: image.dHash,
+    pHash: image.pHash,
   };
+
+  let params: unknown;
+  try {
+    params = provider.parseParams(run.params);
+  } catch {
+    await markFailed(ctx, runId, searchId, providerKey, new ProviderError(providerKey, "REQUEST_REJECTED", "The search settings for this provider are invalid."));
+    return;
+  }
 
   let results;
   try {
-    results = await provider.search(input, { signal: AbortSignal.timeout(provider.info.timeoutMs), logger: log });
+    results = await provider.search(input, { signal: AbortSignal.timeout(provider.info.timeoutMs), logger: log, params });
   } catch (raw) {
     const err = toProviderError(providerKey, raw);
     const attempts = job.opts.attempts ?? 1;

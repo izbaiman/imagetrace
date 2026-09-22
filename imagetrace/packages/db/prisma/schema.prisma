@@ -175,6 +175,8 @@ model SearchRun {
   searchId     String         @db.Uuid
   providerKey  String
   status       RunStatus      @default(QUEUED)
+  /// Validated per-search provider parameters (e.g. websites to crawl, links to verify).
+  params       Json?
   attempt      Int            @default(0)
   resultCount  Int            @default(0)
   errorCode    String?

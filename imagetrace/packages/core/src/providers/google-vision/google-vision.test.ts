@@ -34,8 +34,8 @@ const FIXTURE = {
   ],
 };
 
-const image: ImageInput = { bytes: Buffer.from("img"), mimeType: "image/jpeg", width: 10, height: 10, sha256: "0".repeat(64) };
-const ctx = () => ({ signal: new AbortController().signal, logger: createLogger("test", "silent") });
+const image: ImageInput = { bytes: Buffer.from("img"), mimeType: "image/jpeg", width: 10, height: 10, sha256: "0".repeat(64), dHash: "0".repeat(16), pHash: "0".repeat(16) };
+const ctx = () => ({ signal: new AbortController().signal, logger: createLogger("test", "silent"), params: null });
 
 function provider(fetchImpl: FetchLike) {
   return new GoogleVisionProvider({
@@ -105,6 +105,24 @@ describe("GoogleVisionProvider.search", () => {
     expect(err.code).toBe(code);
     expect(err.retryable).toBe(retryable);
     expect(err.message).not.toContain("secret detail");
+  });
+
+  it("explains BILLING_DISABLED without leaking project details", async () => {
+    const p = provider(async () =>
+      jsonResponse(403, {
+        error: {
+          code: 403,
+          status: "PERMISSION_DENIED",
+          message: "This API method requires billing to be enabled. Please enable billing on project #123456789",
+          details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "BILLING_DISABLED" }],
+        },
+      }),
+    );
+    const err = (await p.search(image, ctx()).catch((e: unknown) => e)) as ProviderError;
+    expect(err.code).toBe("AUTH_FAILED");
+    expect(err.retryable).toBe(false);
+    expect(err.message).toMatch(/Billing is not enabled/);
+    expect(err.message).not.toContain("123456789");
   });
 
   it("rejects malformed responses", async () => {
