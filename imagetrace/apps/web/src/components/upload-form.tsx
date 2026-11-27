@@ -173,6 +173,8 @@ export function UploadForm({ providers }: { providers: ProviderDto[] }) {
                     />
                     <span className="text-xs text-zinc-500">
                       The crawler starts at each address and follows links on the same site (up to 20 pages per site).
+                      Sites that forbid automated access in robots.txt, including Facebook, Instagram and LinkedIn,
+                      are skipped. For those, use assisted search after uploading.
                     </span>
                   </label>
                 )}

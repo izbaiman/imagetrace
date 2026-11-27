@@ -7,6 +7,7 @@ import { Redis } from "ioredis";
 import { createContext, type WorkerContext } from "./context";
 import { finalize } from "./jobs/finalize";
 import { orchestrate } from "./jobs/orchestrate";
+import { onMatchProcessExhausted, processMatch } from "./jobs/match-process";
 import { onProviderJobExhausted, providerSearch } from "./jobs/provider-search";
 
 const log = createLogger("worker");
@@ -54,9 +55,15 @@ async function main(): Promise<void> {
     if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) void onProviderJobExhausted(ctx, job, err);
   });
 
+  const matchWorker = startWorker(ctx, redis, QUEUES.matchProcess, 4, processMatch);
+  matchWorker.on("failed", (job, err) => {
+    if (job && job.attemptsMade >= (job.opts.attempts ?? 1)) void onMatchProcessExhausted(ctx, job, err);
+  });
+
   const workers = [
     startWorker(ctx, redis, QUEUES.searchOrchestrate, 5, orchestrate),
     providerWorker,
+    matchWorker,
     startWorker(ctx, redis, QUEUES.searchFinalize, 5, finalize),
   ];
   log.info(
@@ -70,7 +77,8 @@ async function main(): Promise<void> {
     shuttingDown = true;
     log.info({ signal }, "shutting down; waiting for active jobs");
     await Promise.allSettled(workers.map((w) => w.close()));
-    await Promise.allSettled([ctx.queues.providerSearch.close(), ctx.queues.searchFinalize.close()]);
+    await Promise.allSettled(Object.values(ctx.queues).map((q) => q.close()));
+    await ctx.web.fetcher.close().catch(() => undefined);
     await Promise.allSettled([redis.quit(), ctx.db.$disconnect()]);
     process.exit(0);
   };

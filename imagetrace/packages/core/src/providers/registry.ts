@@ -1,6 +1,5 @@
 import type { ServerEnv } from "@imagetrace/config/env";
-import { DEFAULT_CRAWL_LIMITS, ImageCrawler } from "../crawl";
-import { HostRateLimiter, RobotsPolicy, SafeFetcher } from "../fetch";
+import { createWebToolkit, type WebToolkit } from "../crawl";
 import { GoogleVisionProvider } from "./google-vision";
 import { LinkImportProvider } from "./link-import";
 import { MockProvider } from "./mock";
@@ -20,12 +19,6 @@ export type ProviderEnv = Pick<
   | "CRAWLER_ENABLED"
   | "CRAWLER_MAX_PAGES_PER_SITE"
 >;
-
-export const BOT_TOKEN = "ImageTraceBot";
-
-export function botUserAgent(appUrl: string): string {
-  return `${BOT_TOKEN}/0.1 (+${new URL("/bot", appUrl).toString()})`;
-}
 
 export class ProviderRegistry {
   private readonly byKey: Map<string, ReverseImageProvider>;
@@ -60,16 +53,14 @@ export class ProviderRegistry {
 }
 
 export interface RegistryOverrides {
-  /** Tests inject a fetcher that may reach a local server. */
-  fetcher?: SafeFetcher;
+  /** Share one toolkit per process so rate limits and robots caching are global. */
+  toolkit?: WebToolkit;
 }
 
 export function createProviderRegistry(env: ProviderEnv, overrides: RegistryOverrides = {}): ProviderRegistry {
-  const fetcher = overrides.fetcher ?? new SafeFetcher({ userAgent: botUserAgent(env.APP_URL) });
-  const crawler = new ImageCrawler(
-    { fetcher, robots: new RobotsPolicy(fetcher, BOT_TOKEN), limiter: new HostRateLimiter(1_000), botToken: BOT_TOKEN },
-    { ...DEFAULT_CRAWL_LIMITS, maxPagesPerSite: env.CRAWLER_MAX_PAGES_PER_SITE },
-  );
+  const toolkit =
+    overrides.toolkit ?? createWebToolkit({ appUrl: env.APP_URL, limits: { maxPagesPerSite: env.CRAWLER_MAX_PAGES_PER_SITE } });
+  const { crawler } = toolkit;
 
   const providers: ReverseImageProvider[] = [
     new SiteCrawlerProvider(crawler, env.CRAWLER_ENABLED),

@@ -80,6 +80,8 @@ export const searchStatusDtoSchema = z.object({
   id: z.uuid(),
   status: z.enum(SEARCH_STATUSES),
   matchCount: z.number().int(),
+  /** Matches whose page analysis has finished (done, skipped or failed). */
+  processedCount: z.number().int(),
   analyzedCount: z.number().int(),
   runs: z.array(searchRunDtoSchema),
 });
@@ -95,6 +97,24 @@ export const resultsQuerySchema = paginationQuerySchema.extend({
   domain: z.string().max(253).optional(),
 });
 
+/** SOURCE DATA: read from the page by deterministic parsers. Never AI-generated. */
+export const sourceDataDtoSchema = z.object({
+  title: z.string().nullable(),
+  siteName: z.string().nullable(),
+  description: z.string().nullable(),
+  canonicalUrl: z.string().nullable(),
+  author: z.string().nullable(),
+  publishedAt: z.iso.datetime().nullable(),
+  imageFound: z.boolean(),
+  /** How the page uses the image: a visible <img>, its social preview (og/twitter), or unknown. */
+  imagePlacement: z.enum(["in-page", "social-preview", "unknown"]),
+  altText: z.string().nullable(),
+  caption: z.string().nullable(),
+  surroundingText: z.string().nullable(),
+  hashtags: z.array(z.string()),
+});
+export type SourceDataDto = z.infer<typeof sourceDataDtoSchema>;
+
 export const imageMatchDtoSchema = z.object({
   id: z.uuid(),
   /** True when any contributing provider is a development mock: the result is synthetic. */
@@ -109,6 +129,11 @@ export const imageMatchDtoSchema = z.object({
   hashDistance: z.number().int().nullable(),
   discoveredAt: z.iso.datetime(),
   providers: z.array(z.string()),
+  processStatus: z.enum(["PENDING", "DONE", "SKIPPED", "FAILED"]),
+  processNote: z.string().nullable(),
+  /** Private thumbnail of the discovered copy (only for verified matches). */
+  thumbUrl: z.string().nullable(),
+  source: sourceDataDtoSchema.nullable(),
 });
 export type ImageMatchDto = z.infer<typeof imageMatchDtoSchema>;
 

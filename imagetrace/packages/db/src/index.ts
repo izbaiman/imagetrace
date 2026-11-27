@@ -12,19 +12,23 @@ function createClient(): PrismaClient {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 }
 
-// One client per process; survives Next.js dev hot reloads.
-const globalForPrisma = globalThis as unknown as { __imagetracePrisma?: PrismaClient };
+/**
+ * One client per generated PrismaClient class, cached on globalThis so dev hot reloads reuse it.
+ *
+ * Keyed by class because (a) after `prisma generate` hot reload brings a new class whose client
+ * knows the new columns, and (b) Next.js can load this module in several bundles at once, each
+ * with its own class. Clients are never disconnected here: another bundle may be mid-query.
+ */
+const globalForPrisma = globalThis as unknown as { __imagetracePrismaByClass?: Map<unknown, PrismaClient> };
 
 export function getDb(): PrismaClient {
-  const cached = globalForPrisma.__imagetracePrisma as { $disconnect(): Promise<void> } | undefined;
-  // After `prisma generate`, hot reload loads a new PrismaClient class; a client cached from the
-  // old class would not know new columns, so replace it instead of reusing it.
-  if (cached && !(cached instanceof PrismaClient)) {
-    void cached.$disconnect().catch(() => undefined);
-    globalForPrisma.__imagetracePrisma = undefined;
+  const clients = (globalForPrisma.__imagetracePrismaByClass ??= new Map());
+  let client = clients.get(PrismaClient);
+  if (!client) {
+    client = createClient();
+    clients.set(PrismaClient, client);
   }
-  globalForPrisma.__imagetracePrisma ??= createClient();
-  return globalForPrisma.__imagetracePrisma;
+  return client;
 }
 
 /** Prisma error codes we handle explicitly. */

@@ -1,8 +1,9 @@
-import { type ImageInput, ProviderError, providerSearchJobSchema, toProviderError } from "@imagetrace/core";
+import { type ImageInput, jobIds, ProviderError, providerSearchJobSchema, toProviderError } from "@imagetrace/core";
 import type { Job } from "bullmq";
 import type { WorkerContext } from "../context";
 import { publishEvent } from "../events";
 import { persistResults } from "../persist-results";
+import { MATCH_PROCESS_JOB_OPTIONS } from "./match-process";
 
 export const PROVIDER_JOB_OPTIONS = {
   attempts: 3,
@@ -99,12 +100,26 @@ export async function providerSearch(ctx: WorkerContext, job: Job): Promise<void
       log.warn({ code: err.code }, "provider failed; will retry");
       throw err;
     }
-    log.error({ code: err.code, err: raw }, "provider failed permanently");
+    // Rejections caused by the user's input (e.g. sites that forbid bots) are expected, not server faults.
+    if (err.code === "REQUEST_REJECTED" || err.code === "NOT_CONFIGURED") {
+      log.warn({ code: err.code, reason: err.message }, "provider could not run for this search");
+    } else {
+      log.error({ code: err.code, err: raw }, "provider failed permanently");
+    }
     await markFailed(ctx, runId, searchId, providerKey, err);
     return;
   }
 
-  const stored_count = await persistResults(ctx, { searchId, runId, providerKey, results });
+  const { stored: stored_count, pendingMatchIds } = await persistResults(ctx, { searchId, runId, providerKey, results });
+  if (pendingMatchIds.length > 0) {
+    await ctx.queues.matchProcess.addBulk(
+      pendingMatchIds.map((matchId) => ({
+        name: "process",
+        data: { searchId, matchId },
+        opts: { ...MATCH_PROCESS_JOB_OPTIONS, jobId: jobIds.matchProcess(matchId) },
+      })),
+    );
+  }
   await ctx.db.searchRun.update({
     where: { id: runId },
     data: { status: "SUCCEEDED", resultCount: stored_count, finishedAt: new Date() },

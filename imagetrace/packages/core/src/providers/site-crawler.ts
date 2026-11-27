@@ -6,6 +6,20 @@ import { ProviderError } from "./errors";
 import type { ImageInput, ProviderContext, ProviderInfo, ReverseImageProvider, ReverseImageResult } from "./types";
 
 export const SITE_CRAWLER_KEY = "site-crawler";
+
+/** Plain-language reasons shown to the user (their own input, so safe to echo). */
+const SKIP_REASONS: Record<string, string> = {
+  ROBOTS_DISALLOWED: "its robots.txt does not allow automated access",
+  BLOCKED_ADDRESS: "not a public website",
+  BLOCKED_PORT: "non-standard port",
+  INVALID_URL: "invalid address",
+  TIMEOUT: "did not respond in time",
+  HTTP_ERROR: "returned an error page",
+  UNSUPPORTED_TYPE: "not a web page",
+  TOO_LARGE: "page too large",
+  TOO_MANY_REDIRECTS: "too many redirects",
+  NETWORK: "unreachable from this server",
+};
 export const MAX_WATCHED_SITES = 5;
 
 export const siteCrawlerParamsSchema = z.object({
@@ -66,17 +80,15 @@ export class SiteCrawlerProvider implements ReverseImageProvider {
 
     for (const site of sites) {
       const { hits, seedOutcome } = await this.crawler.crawlSite(site, reference, ctx.signal, ctx.logger);
-      if (seedOutcome.status === "skipped") unreachable.push(`${new URL(site).hostname} (${seedOutcome.reason})`);
+      if (seedOutcome.status === "skipped") {
+        unreachable.push(`${new URL(site).hostname} (${SKIP_REASONS[seedOutcome.reason] ?? seedOutcome.reason})`);
+      }
       for (const hit of hits) results.push(hitToResult(this.info.key, "crawl:hash-match", hit, { seed: site }));
     }
 
     if (unreachable.length === sites.length) {
       ctx.logger.warn({ unreachable }, "site-crawler: no site could be checked");
-      throw new ProviderError(
-        this.info.key,
-        "REQUEST_REJECTED",
-        "None of the listed websites could be checked (blocked by robots.txt, unreachable, or not a public website).",
-      );
+      throw new ProviderError(this.info.key, "REQUEST_REJECTED", `No website could be checked: ${unreachable.join("; ")}.`);
     }
     return results;
   }

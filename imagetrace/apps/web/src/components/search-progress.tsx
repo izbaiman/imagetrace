@@ -63,7 +63,9 @@ export function SearchProgress({ initial }: { initial: SearchStatusDto }) {
   return (
     <section aria-live="polite" className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
       <p className="text-sm font-medium">
-        {active
+        {status.status === "PROCESSING"
+          ? "Analyzing page context…"
+          : active
           ? `Searching providers… (${done}/${status.runs.length} finished)`
           : status.status === "COMPLETED"
             ? "Search complete."
@@ -97,6 +99,11 @@ export function SearchProgress({ initial }: { initial: SearchStatusDto }) {
       <p className="text-sm text-zinc-500">
         Found {status.matchCount} potential match{status.matchCount === 1 ? "" : "es"}
       </p>
+      {status.matchCount > 0 && (status.status === "PROCESSING" || status.processedCount < status.matchCount) && (
+        <p className="text-sm text-zinc-500">
+          Reading pages and verifying images… {status.processedCount}/{status.matchCount} complete
+        </p>
+      )}
       {(hasFailed || status.status === "PENDING") && !active && (
         <div className="flex flex-col gap-1">
           <button type="button" onClick={retry} disabled={retrying} className="btn-secondary self-start">
@@ -110,5 +117,5 @@ export function SearchProgress({ initial }: { initial: SearchStatusDto }) {
 }
 
 function signature(s: SearchStatusDto): string {
-  return `${s.status}|${s.matchCount}|${s.runs.map((r) => r.status).join(",")}`;
+  return `${s.status}|${s.matchCount}|${s.processedCount}|${s.runs.map((r) => r.status).join(",")}`;
 }

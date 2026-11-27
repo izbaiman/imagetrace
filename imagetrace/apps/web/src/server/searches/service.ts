@@ -197,7 +197,8 @@ export async function getSearchStatus(userId: string, searchId: string): Promise
     include: { runs: { orderBy: { providerKey: "asc" }, include: { provider: true } } },
   });
   if (!search) throw notFound();
-  return toStatusDto(search);
+  const processedCount = await getDb().imageMatch.count({ where: { searchId, processStatus: { not: "PENDING" } } });
+  return toStatusDto(search, processedCount);
 }
 
 /**
@@ -293,6 +294,7 @@ export async function listResults(
   const rows = await getDb().imageMatch.findMany({
     where,
     include: {
+      content: true,
       results: {
         select: { title: true, run: { select: { providerKey: true, provider: { select: { isMock: true } } } } },
       },
@@ -318,6 +320,18 @@ export async function getSearchImage(
   if (!image) throw notFound();
   const obj = await getStorage().get(variant === "thumb" ? image.thumbKey : image.normalizedKey);
   if (!obj) throw notFound();
+  return obj;
+}
+
+/** Private thumbnail of a discovered copy; only the search owner can read it. */
+export async function getMatchThumbnail(userId: string, searchId: string, matchId: string): Promise<{ bytes: Buffer; contentType: string }> {
+  const match = await getDb().imageMatch.findFirst({
+    where: { id: matchId, searchId, search: { userId } },
+    select: { thumbKey: true },
+  });
+  if (!match?.thumbKey) throw new AppError("NOT_FOUND", "Thumbnail not found.");
+  const obj = await getStorage().get(match.thumbKey);
+  if (!obj) throw new AppError("NOT_FOUND", "Thumbnail not found.");
   return obj;
 }
 

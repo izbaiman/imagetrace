@@ -33,6 +33,15 @@ export async function colorSignature(input: Buffer): Promise<Uint8Array> {
   return new Uint8Array(data);
 }
 
+/** Small WebP preview of a discovered image (metadata stripped by re-encoding). */
+export async function makeThumbnail(input: Buffer, edge = 256): Promise<Buffer> {
+  return sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, animated: false })
+    .rotate()
+    .resize(edge, edge, { fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 70 })
+    .toBuffer();
+}
+
 function meanAbsDiff(a: Uint8Array, b: Uint8Array): number {
   const n = Math.min(a.length, b.length);
   let sum = 0;

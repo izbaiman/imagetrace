@@ -37,6 +37,14 @@ enum MatchType {
   UNKNOWN
 }
 
+/// Page extraction + local verification stage for one match.
+enum MatchProcessStatus {
+  PENDING
+  DONE
+  SKIPPED
+  FAILED
+}
+
 enum FetchStatus {
   PENDING
   FETCHED
@@ -254,6 +262,12 @@ model ExtractedContent {
   author           String?
   publishedAt      DateTime?
   hashtags         String[]
+  canonicalUrl     String?
+  siteName         String?
+  description      String?
+  lang             String?
+  /// Whether the matched image element was located on the page (image fields are null otherwise).
+  imageFound       Boolean        @default(false)
   createdAt        DateTime       @default(now())
   page             DiscoveredPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
   matches          ImageMatch[]
@@ -263,32 +277,37 @@ model ExtractedContent {
 
 /// Deduplicated result shown to the user.
 model ImageMatch {
-  id           String            @id @default(uuid()) @db.Uuid
-  searchId     String            @db.Uuid
-  pageId       String?           @db.Uuid
-  contentId    String?           @db.Uuid
-  dedupeKey    String
-  pageUrl      String?
-  imageUrl     String?
-  domain       String?
-  matchType    MatchType         @default(UNKNOWN)
+  id            String             @id @default(uuid()) @db.Uuid
+  searchId      String             @db.Uuid
+  pageId        String?            @db.Uuid
+  contentId     String?            @db.Uuid
+  dedupeKey     String
+  pageUrl       String?
+  imageUrl      String?
+  domain        String?
+  matchType     MatchType          @default(UNKNOWN)
   /// Evidence for matchType, e.g. ["provider:google-vision:full", "local:dHash<=2"].
-  matchBasis   String[]
+  matchBasis    String[]
   /// Our own metric, computed identically for every match (Hamming distance).
-  hashDistance Int?
-  thumbKey     String?
-  discoveredAt DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
-  search       ImageSearch       @relation(fields: [searchId], references: [id], onDelete: Cascade)
-  page         DiscoveredPage?   @relation(fields: [pageId], references: [id], onDelete: SetNull)
-  content      ExtractedContent? @relation(fields: [contentId], references: [id], onDelete: SetNull)
-  results      SearchResult[]
-  analysis     AiAnalysis?
+  hashDistance  Int?
+  thumbKey      String?
+  processStatus MatchProcessStatus @default(PENDING)
+  /// Why processing was skipped or failed (plain language, safe to show).
+  processNote   String?
+  processedAt   DateTime?
+  discoveredAt  DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  search        ImageSearch        @relation(fields: [searchId], references: [id], onDelete: Cascade)
+  page          DiscoveredPage?    @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  content       ExtractedContent?  @relation(fields: [contentId], references: [id], onDelete: SetNull)
+  results       SearchResult[]
+  analysis      AiAnalysis?
 
   @@unique([searchId, dedupeKey])
   @@index([searchId, matchType])
   @@index([searchId, domain])
   @@index([searchId, discoveredAt])
+  @@index([searchId, processStatus])
   @@index([pageId])
 }
 

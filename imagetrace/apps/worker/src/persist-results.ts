@@ -62,11 +62,15 @@ async function upsertMatch(ctx: WorkerContext, searchId: string, r: CleanResult)
   }
 }
 
-/** Stores raw results and merges them into deduplicated matches. Returns unique results stored. */
+/**
+ * Stores raw results and merges them into deduplicated matches.
+ * Returns the number of unique results and the ids of matches still awaiting page processing.
+ */
 export async function persistResults(
   ctx: WorkerContext,
   args: { searchId: string; runId: string; providerKey: string; results: ReverseImageResult[] },
-): Promise<number> {
+): Promise<{ stored: number; pendingMatchIds: string[] }> {
+  const pendingMatchIds = new Set<string>();
   const cleaned = new Map<string, CleanResult>();
   for (const r of args.results) {
     const c = clean(args.providerKey, r);
@@ -75,6 +79,7 @@ export async function persistResults(
 
   for (const r of cleaned.values()) {
     const match = await upsertMatch(ctx, args.searchId, r);
+    if (match.processStatus === "PENDING") pendingMatchIds.add(match.id);
     const newBasis = r.basis.filter((b) => !match.matchBasis.includes(b));
     const needsType = match.matchType === "UNKNOWN" && r.source.matchTypeHint;
     const needsDistance = match.hashDistance === null && r.hashDistance !== null;
@@ -109,5 +114,5 @@ export async function persistResults(
 
   const matchCount = await ctx.db.imageMatch.count({ where: { searchId: args.searchId } });
   await ctx.db.imageSearch.update({ where: { id: args.searchId }, data: { matchCount } });
-  return cleaned.size;
+  return { stored: cleaned.size, pendingMatchIds: [...pendingMatchIds] };
 }

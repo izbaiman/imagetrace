@@ -1,5 +1,6 @@
 import type { ImageMatchDto } from "@imagetrace/shared";
 import { MockBadge } from "./mock-badge";
+import { SourceData } from "./source-data";
 
 const MATCH_LABEL: Record<ImageMatchDto["matchType"], string> = {
   EXACT: "Exact",
@@ -38,6 +39,9 @@ const SKIP_REASON: Record<string, string> = {
 
 /** Turns stored evidence strings into readable text. */
 function describeBasis(basis: string): string {
+  if (basis.startsWith("local-no-match:")) {
+    return "compared locally: the provider's image is NOT a copy of yours";
+  }
   if (basis.startsWith("local:")) {
     const parts = basis.slice("local:".length);
     if (parts.startsWith("sha256-identical")) return "compared locally: byte-identical file";
@@ -73,7 +77,14 @@ export function MatchList({ matches, hasMore }: { matches: ImageMatchDto[]; hasM
     <div className="flex flex-col gap-2">
       <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
         {matches.map((m) => (
-          <li key={m.id} className="flex flex-col gap-1 p-3 text-sm">
+          <li key={m.id} className="flex gap-3 p-3 text-sm">
+            {m.thumbUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- private, auth-gated thumbnail
+              <img src={m.thumbUrl} alt="" className="h-16 w-16 shrink-0 rounded object-cover" />
+            ) : (
+              <div className="h-16 w-16 shrink-0 rounded bg-zinc-100 dark:bg-zinc-800" aria-hidden />
+            )}
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
               {m.isMock && <MockBadge />}
               <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-800">
@@ -111,6 +122,12 @@ export function MatchList({ matches, hasMore }: { matches: ImageMatchDto[]; hasM
                 {m.imageUrl}
               </a>
             )}
+            {m.processStatus === "PENDING" && !m.isMock && (
+              <p className="text-xs text-zinc-500">Reading page and verifying image…</p>
+            )}
+            {m.processNote && !m.isMock && <p className="text-xs text-amber-700 dark:text-amber-400">{m.processNote}</p>}
+            {m.source && <SourceData source={m.source} />}
+            </div>
           </li>
         ))}
       </ul>

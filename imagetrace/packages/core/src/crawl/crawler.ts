@@ -60,6 +60,17 @@ export class ImageCrawler {
     return { imageResults: new Map(), imagesChecked: 0 };
   }
 
+  /** Fetches an HTML page politely (robots.txt, crawl-delay, per-host rate limit). Throws FetchError. */
+  async fetchPage(url: string, signal: AbortSignal): Promise<{ html: string; finalUrl: string }> {
+    const res = await this.politeFetch(url, "html", signal);
+    return { html: res.body.toString("utf8"), finalUrl: res.url };
+  }
+
+  /** Fetches an image politely. Throws FetchError. */
+  async fetchImage(url: string, signal: AbortSignal): Promise<Buffer> {
+    return (await this.politeFetch(url, "image", signal)).body;
+  }
+
   private async politeFetch(url: string, kind: "html" | "image", signal: AbortSignal) {
     if (!(await this.deps.robots.isAllowed(url, signal))) {
       throw new FetchError("ROBOTS_DISALLOWED", "Disallowed by robots.txt");

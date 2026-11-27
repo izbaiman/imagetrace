@@ -1,4 +1,5 @@
 export * from "./crawl";
+export * from "./extract";
 export * from "./fetch";
 export * from "./imaging";
 export * from "./providers";
